@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>Acoustic Piano Simulator</title>
+    <style>
+        body { display: flex; justify-content: center; align-items: center; height: 100vh; background: #222; margin: 0; }
+        
+        /* 피아노 몸체 */
+        .piano { display: flex; position: relative; padding: 20px; background: #111; border-radius: 10px; box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
+
+        /* 흰 건반 스타일 */
+        .key {
+            position: relative; width: 60px; height: 250px; background: white;
+            border: 1px solid #ccc; border-radius: 0 0 5px 5px; cursor: pointer;
+            z-index: 1; transition: background 0.1s, transform 0.05s;
+        }
+        .key:active { background: #eee; transform: translateY(2px); box-shadow: inset 0 5px 10px rgba(0,0,0,0.2); }
+
+        /* 검은 건반 스타일 */
+        .key.black {
+            width: 40px; height: 150px; background: #333;
+            margin-left: -20px; margin-right: -20px; z-index: 2;
+            border: none; border-radius: 0 0 3px 3px;
+        }
+        .key.black:active { background: #000; }
+    </style>
+</head>
+<body>
+
+<div class="piano" id="piano">
+    <div class="key" data-note="261.63"></div> <div class="key black" data-note="277.18"></div> <div class="key" data-note="293.66"></div> <div class="key black" data-note="311.13"></div> <div class="key" data-note="329.63"></div> <div class="key" data-note="349.23"></div> <div class="key black" data-note="369.99"></div> <div class="key" data-note="392.00"></div> <div class="key black" data-note="415.30"></div> <div class="key" data-note="440.00"></div> <div class="key black" data-note="466.16"></div> <div class="key" data-note="493.88"></div> </div>
+
+<script>
+    // 오디오 컨텍스트 초기화 (사용자 상호작용 후 활성화 필요)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playNote(frequency, velocity) {
+        // 1. 오실레이터(소리 발생기) 설정
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain(); // 볼륨 조절 (벨로시티 구현용)
+
+        // 피아노와 비슷한 배음 구조를 위해 삼각형(triangle)파 사용
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+
+        // 2. 벨로시티(강약) 및 엔벨로프(Envelope) 설정
+        // velocity 인자는 0.0 ~ 1.0 사이 값
+        const now = audioCtx.currentTime;
+        gainNode.gain.setValueAtTime(0, now);
+        // Attack: 누르는 순간 소리가 커짐 (벨로시티 반영)
+        gainNode.gain.linearRampToValueAtTime(velocity, now + 0.01);
+        // Decay/Release: 소리가 서서히 사라짐 (어쿠스틱 피아노의 잔향)
+        gainNode.gain.exponentialRampToValueAtTime(0.01, now + 1.0);
+
+        // 연결 및 시작
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        osc.start();
+        osc.stop(now + 1.2); // 소리가 완전히 사라진 후 중지
+    }
+
+    // 모든 건반에 이벤트 리스너 추가
+    document.querySelectorAll('.key').forEach(key => {
+        key.addEventListener('mousedown', (e) => {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const freq = parseFloat(key.dataset.note);
+            
+            // 마우스 클릭 위치에 따라 벨로시티 모방 (건반 아래쪽을 누를수록 강하게)
+            const rect = key.getBoundingClientRect();
+            const clickY = e.clientY - rect.top;
+            const velocity = (clickY / rect.height) * 0.8 + 0.2; 
+
+            playNote(freq, velocity);
+        });
+    });
+</script>
+
+</body>
+</html>
